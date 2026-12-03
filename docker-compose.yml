@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: eduquality
+      POSTGRES_USER: eduquality
+      POSTGRES_PASSWORD: eduquality
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./002_assessment_publish.sql:/docker-entrypoint-initdb.d/002_assessment_publish.sql:ro
+      - ./003_review_disputes.sql:/docker-entrypoint-initdb.d/003_review_disputes.sql:ro
+      - ./004_recommendations.sql:/docker-entrypoint-initdb.d/004_recommendations.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eduquality -d eduquality"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: eduquality
+      DB_USER: eduquality
+      DB_PASSWORD: eduquality
+      STATIC_DIR: /app/static
+      PORT: 8080
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@eduquality.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe-12345}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-claude-sonnet-5-5}
+      AI_AUTOGRADE: ${AI_AUTOGRADE:-on}
+    ports:
+      - "8080:8080"
+volumes:
+  pgdata:

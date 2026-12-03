@@ -1,0 +1,22 @@
+{
+  "name": "EduQuality (C++ / Drogon / PostgreSQL)",
+  "image": "mcr.microsoft.com/devcontainers/cpp:ubuntu-24.04",
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "forwardPorts": [
+    8080
+  ],
+  "portsAttributes": {
+    "8080": {
+      "label": "EduQuality web app",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cmake-tools",
+        "ms-vscode.cpptools"
+      ]
+    }
+  }
+}

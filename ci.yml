@@ -1,0 +1,68 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: eduquality
+          POSTGRES_USER: eduquality
+          POSTGRES_PASSWORD: eduquality
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U eduquality -d eduquality"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_NAME: eduquality
+      DB_USER: eduquality
+      DB_PASSWORD: eduquality
+      ADMIN_EMAIL: admin@test.local
+      ADMIN_PASSWORD: Test-12345-Pass
+      AI_API_KEY: test-key
+      AI_BASE_URL: http://127.0.0.1:9999
+      AI_AUTOGRADE: on
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential libdrogon-dev libjsoncpp-dev uuid-dev zlib1g-dev libssl-dev libpq-dev postgresql-client curl python3
+      - name: Configure and build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build --parallel
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Apply database migrations
+        run: |
+          for f in 00*.sql; do
+            PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Run local AI mock and integration tests
+        run: |
+          python3 mock_ai.py 9999 > mock-ai.log 2>&1 &
+          echo $! > mock-ai.pid
+          ./build/eduquality > server.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/health
+          bash smoke.sh
+          bash e2e.sh
+          bash e2e_ai.sh
+      - name: Logs on failure
+        if: failure()
+        run: |
+          cat server.log || true
+          cat mock-ai.log || true
+      - name: Stop background processes
+        if: always()
+        run: |
+          kill "$(cat server.pid)" "$(cat mock-ai.pid)" 2>/dev/null || true
